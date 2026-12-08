@@ -5,18 +5,8 @@ w : var #1
 h : var #1
 c : var #1
 
-
 boardTable : var #16; matriz do tabuleiro
-undoTable : var #16; matriz de ctrl + z
-animTable : var #16; matriz para fazer animação
-
-moveStack : var #4 ; vetor para carregar uma linha/coluna de movimento
-moveEnd : var #4 ; vet que salva a posição final do movimento de uma linha
-moveAnim : var #4 ; vet que guarda a animação calcula 
-movescore : var #1 ; var para guarda o score de uma linha 
-merged : var #1; flag de logica
-idxEnd : var #1; var de logica
-idxStk : var #1 ; variavel p pilha
+VetorLinha : var #4
 
 ; isso vai guardar oq vai imprimir na tela em cada bloco
 numPos : var #1
@@ -25,25 +15,47 @@ numVal : var #1
 btnPress : var #1
 
 clearY : var #1
-; const para movimento na matriz, +4, -4, -1, 1
-DIR_UP : var#1
-DIR_DOWN : var#1
-DIR_LEFT : var#1
-DIR_RIGHT : var#1
-
-KEY_UP : var#1
-KEY_DOWN : var#1
-KEY_LEFT : var#1
-KEY_RIGHT : var#1
 
 
-cur_dir : var #1 ; variavel p carregar o movimento
+RandIdx:   var #1
+RandVal:   var #1          ; guarda o último número sorteado (0 a 15)
+
+RandTable: var #16
+static RandTable + #0,  #7
+static RandTable + #1,  #14
+static RandTable + #2,  #2
+static RandTable + #3,  #11
+static RandTable + #4,  #0
+static RandTable + #5,  #9
+static RandTable + #6,  #5
+static RandTable + #7,  #15
+static RandTable + #8,  #3
+static RandTable + #9,  #12
+static RandTable + #10, #6
+static RandTable + #11, #1
+static RandTable + #12, #13
+static RandTable + #13, #4
+static RandTable + #14, #10
+static RandTable + #15, #8
 
 main:
     ;seta o tamanho padrao dos quadrados
     call initValues
     call printTitle
     call drawTilesBG
+    jmp loop
+
+loop:
+
+    call drawTilesBG
+
+    call clearTileValues
+    call drawTileValues
+    call processInput
+
+    call processLogic 
+
+
     jmp loop
 
 initValues:
@@ -54,86 +66,84 @@ initValues:
     loadn r1, #3
     store c, r1 
 
-    loadn r1, #4
-    store DIR_DOWN, r1
-    dec r1 
-    dec r1 
-    dec r1 ; r1 = 1 
-    store DIR_RIGHT, r1 
-    dec r1 
-    dec r1 ; r1 = -1 
-    store DIR_LEFT, r1 
-    dec r1 
-    dec r1 
-    dec r1; r1 = -4
-    store DIR_UP, r1 
-
-
-    loadn r1, #'a'
-    store KEY_LEFT, r1
-    loadn r1, #'d'
-    store KEY_RIGHT, r1
-    loadn r1, #'w'
-    store KEY_UP, r1
-    loadn r1, #'s'
-    store KEY_DOWN, r1
-
-    ; r0 = &vet[0]
-    loadn r0, #boardTable
-    loadn r1, #2
-
-    storei r0, r1
-    inc r0
-    inc r0
-    
-    ; seta valor default, fazer rng dps
-    storei r0, r1
-
-    loadn r1, #2
+    call spawnTile
+    call spawnTile
     
     rts
 
-loop:
-    call clearline
+; ====================================================================
+; sampleRandom: Pega o próximo número da RandTable e salva em RandVal
+; ====================================================================
+sampleRandom:
+    push r0
+    push r1
+    push r2
 
-    call drawTileValues
-    call processInput
+    load r0, RandIdx        ; r0 = índice atual (0 a 15)
+    loadn r1, #RandTable
+    add r1, r1, r0          ; r1 = endereço de RandTable[RandIdx]
+    loadi r2, r1            ; r2 = valor sorteado
+    store RandVal, r2       ; salva em RandVal
 
-    call processLogic 
-    call setAnimation
+    ; avança o índice (circular: 0..15)
+    inc r0
+    loadn r1, #16
+    cmp r0, r1
+    jne sampleRandomSave
+    loadn r0, #0            ; se chegou em 16, volta para 0
 
+sampleRandomSave:
+    store RandIdx, r0
 
-    ;; TODO: fazer printMenu
-    load r0, btnPress
-    loadn r1, #'0'
-    outchar r0, r1
-    ; offset para pegar a letra maiuscula
-    ;loadn r1, #32
-    ;sub r0, r0, r1
-
-    jmp loop
-
-clearline:
-
-    loadn r0, #6;; y linha
-
-    loadn r1, #40
-    loadn r2, #0
-
-    mul r0, r0, r1
-
-
-    clearlineLoop:
-        add r3, r1, r0
-        dec r1
-
-        outchar r2, r3
-        jnz clearlineLoop
+    pop r2
+    pop r1
+    pop r0
+    rts
 
 
-rts
+; ====================================================================
+; spawnTile: Coloca o valor 2 em uma casa vazia (0) do boardTable
+; ====================================================================
+spawnTile:
+    push r0
+    push r1
+    push r2
+    push r3
+    push r4
 
-processRow:
+    loadn r3, #0            ; contador de tentativas
+    loadn r4, #16           ; máximo de 16 tentativas
+
+spawnLoop:
+    cmp r3, r4
+    jeq spawnFim            ; tabuleiro cheio: sai sem travar
+
+    call sampleRandom
+    load r0, RandVal        ; r0 = posição sorteada (0..15)
+    loadn r1, #boardTable
+    add r1, r1, r0          ; r1 = endereço de boardTable[RandVal]
+    loadi r2, r1            ; r2 = valor atual naquela casa
+
+    loadn r0, #0
+    cmp r2, r0              ; a casa está vazia?
+    jeq spawnColoca
+
+    inc r3
+    jmp spawnLoop
+
+spawnColoca:
+    loadn r2, #2
+    storei r1, r2           ; boardTable[RandVal] = 2
+
+spawnFim:
+    pop r4
+    pop r3
+    pop r2
+    pop r1
+    pop r0
+    rts
+
+MergeLinha:
     push r0
     push r1
     push r2
@@ -143,103 +153,45 @@ processRow:
     push r6
     push r7
 
-    loadn r0, #0
-    store merged, r0
-    store idxEnd, r0            ; idxEnd = 0 (aponta para o sentinela)
-    store movescore, r0
+    ; Passo 1: Compacta para tirar zeros no meio
+    call CompactaLinha
 
-    ; zera moveEnd[0..4]
-    loadn r1, #moveEnd
-    loadn r2, #5
-processRowZeraFim:
-    storei r1, r0
+    ; Passo 2: Junta pares adjacentes iguais (i = 0, 1, 2)
+    loadn r0, #VetorLinha   ; Base do vetor
+    loadn r1, #0            ; Indice i = 0
+    loadn r2, #3            ; Limite do loop (compara ate i=2 com i+1=3)
+    loadn r5, #0            ; Constante 0
+
+MergeLoop:
+    cmp r1, r2
+    jeq MergeFimLoop
+
+    add r6, r0, r1          ; r6 = endereco de VetorLinha[i]
+    loadi r3, r6            ; r3 = VetorLinha[i]
+
+    cmp r3, r5              ; Se VetorLinha[i] == 0, pula
+    jeq MergeProx
+
+    mov r7, r6
+    inc r7                  ; r7 = endereco de VetorLinha[i+1]
+    loadi r4, r7            ; r4 = VetorLinha[i+1]
+
+    cmp r3, r4              ; Se VetorLinha[i] != VetorLinha[i+1], pula
+    jne MergeProx
+
+    ; Sao iguais e diferentes de 0: soma e zera o proximo
+    add r3, r3, r4          ; r3 = r3 * 2
+    storei r6, r3           ; VetorLinha[i] = soma
+    storei r7, r5           ; VetorLinha[i+1] = 0
+
+MergeProx:
     inc r1
-    dec r2
-    jnz processRowZeraFim
+    jmp MergeLoop
 
-    ; zera moveAnim[0..3]
-    loadn r1, #moveAnim
-    loadn r2, #4
-processRowZeraAnim:
-    storei r1, r0
-    inc r1
-    dec r2
-    jnz processRowZeraAnim
+MergeFimLoop:
+    ; Passo 3: Compacta novamente para empurrar os novos zeros para o fim
+    call CompactaLinha
 
-    dec r0                      ; r0 = -1
-    store idxStk, r0            ; idxStk = -1
-
-processRowLoop1:
-    ; idxStk++ e teste de saída (no topo)
-    load r7, idxStk
-    inc r7
-    store idxStk, r7
-    loadn r1, #4
-    cmp r7, r1
-    jeq processRowEnd           ; idxStk == 4 -> terminou
-
-    ; atual = moveStack[idxStk]
-    loadn r6, #moveStack
-    add r6, r6, r7
-    loadi r5, r6                ; r5 = atual
-    loadn r6, #0
-    cmp r5, r6
-    jeq processRowLoop1         ; if (atual == 0) continue;
-
-    ; r6 = fim[idxEnd]
-    load r6, idxEnd
-    loadn r4, #moveEnd
-    add r6, r4, r6
-    loadi r6, r6
-
-    ; X = (atual ^ fim[idxEnd]) | merged
-    xor r4, r5, r6
-    load r3, merged
-    or r4, r4, r3
-    jnz processLogicLoop1Sfz
-    loadn r4, #1                ; r4 = flag = 1
-    loadn r3, #0                ; r3 = !flag
-    jmp processLogicLoop1Sfo
-processLogicLoop1Sfz:
-    loadn r4, #0                ; flag = 0
-    loadn r3, #1                ; !flag = 1
-processLogicLoop1Sfo:
-
-    ; idxEnd += !flag
-    load r2, idxEnd
-    add r2, r2, r3
-    store idxEnd, r2            ; r2 = idxEnd NOVO
-
-    ; valor = atual * (1 + flag)
-    loadn r1, #1
-    add r3, r4, r1
-    mul r6, r5, r3              ; r6 = valor final
-
-    ; fim[idxEnd] = valor
-    loadn r7, #moveEnd
-    add r7, r7, r2
-    storei r7, r6
-
-    ; score += flag * valor
-    mul r3, r6, r4
-    load r5, movescore
-    add r5, r5, r3
-    store movescore, r5
-
-    ; merged = flag
-    store merged, r4
-
-    ; moveAnim[idxStk] = idxStk - (idxEnd - 1)
-    load r3, idxStk
-    loadn r4, #moveAnim
-    add r4, r4, r3
-    dec r2
-    sub r3, r3, r2
-    storei r4, r3
-
-    jmp processRowLoop1
-
-processRowEnd:
     pop r7
     pop r6
     pop r5
@@ -250,118 +202,387 @@ processRowEnd:
     pop r0
     rts
 
-processLogic:
-    load r0, btnPress
-    load r1, KEY_LEFT       ; ou: loadn r1, #KEY_LEFT, se for constante
-    cmp r0, r1
-    jne processLogicEnd     ; por enquanto, só trata a esquerda
+; ====================================================================
+; CompactaLinha: Empurra valores != 0 para a esquerda em VetorLinha
+; ====================================================================
+CompactaLinha:
+    push r0
+    push r1
+    push r2
+    push r3
+    push r4
+    push r5
+    push r6
 
-processLogicLeft:
-    loadn r0, #99
-    loadn r1, #boardTable
-    storei r1, r0           ; boardTable[0] = 99
-    ; ... resto
-    ; ---- tabuleiro (linha 0) -> moveStack ----
-    loadn r0, #moveStack
-    loadn r1, #boardTable
+    loadn r0, #VetorLinha   ; Base do vetor
+    loadn r1, #0            ; Indice de leitura (i)
+    loadn r2, #0            ; Indice de escrita (pos)
+    loadn r4, #0            ; Constante 0
+    loadn r5, #4            ; Tamanho do vetor
 
-    loadi r2, r1
-    storei r0, r2
-    inc r1
-    inc r0
-    loadi r2, r1
-    storei r0, r2
-    inc r1
-    inc r0
-    loadi r2, r1
-    storei r0, r2
-    inc r1
-    inc r0
-    loadi r2, r1
-    storei r0, r2
+CompactaLoop:
+    cmp r1, r5
+    jeq CompactaZeraResto
 
-    call processRow
+    add r6, r0, r1          ; Endereco de VetorLinha[i]
+    loadi r3, r6            ; r3 = VetorLinha[i]
 
-    ; ---- moveEnd[1..4] -> tabuleiro (linha 0) ----
-    loadn r0, #moveEnd
-    inc r0                  ; pula o sentinela
-    loadn r1, #boardTable
+    cmp r3, r4              ; Se for 0, ignora
+    jeq CompactaProx
 
-    loadi r2, r0            ; lê de moveEnd
-    storei r1, r2           ; grava no tabuleiro
-    inc r0
-    inc r1
-    loadi r2, r0
-    storei r1, r2
-    inc r0
-    inc r1
-    loadi r2, r0
-    storei r1, r2
-    inc r0
-    inc r1
-    loadi r2, r0
-    storei r1, r2
+    add r6, r0, r2          ; Endereco de VetorLinha[pos]
+    storei r6, r3           ; VetorLinha[pos] = r3
+    inc r2                  ; pos++
 
-processLogicEnd:
+CompactaProx:
+    inc r1                  ; i++
+    jmp CompactaLoop
+
+CompactaZeraResto:
+    cmp r2, r5              ; Enquanto pos < 4, preenche com 0
+    jeq CompactaFim
+
+    add r6, r0, r2
+    storei r6, r4           ; VetorLinha[pos] = 0
+    inc r2
+    jmp CompactaZeraResto
+
+CompactaFim:
+    pop r6
+    pop r5
+    pop r4
+    pop r3
+    pop r2
+    pop r1
+    pop r0
     rts
-setAnimation:
-    ;funcao para setar os valores para executar a animacao
-    ;todos os valores são salvos em animParam de forma que:
-    ;64 ints, sendo 4 para cada peça
-    ;valor, inicio, fim, e offsetRestante(quanto tem que animar ainda)
-    ;i/16 = indice da peça 0 top-left e 15 bottom-right
-    ;i/16 + i%4 = peça+offset de valores
-    ;
+
+; ====================================================================
+; processLogic: Lê btnPress e executa o movimento nas 4 direções
+; ====================================================================
+processLogicMoved:
+    loadn r0, #0
+    store btnPress, r0 ; reseta o botao
+    call spawnTile
+    jmp processLogicEnd
+
+processLogic:
+    push r7
+    push r6
+    push r5
+    push r4
+    push r3
+    push r2
+    push r1
+    push r0
+
     load r0, btnPress
+
     loadn r1, #'a'
     cmp r0, r1
-    jeq setAnimationLeft
-    jmp setAnimation_end
+    jeq processLogicLeft
+
+    loadn r1, #'d'
+    cmp r0, r1
+    jeq processLogicRight
+
+    loadn r1, #'w'
+    cmp r0, r1
+    jeq processLogicUp
+
+    loadn r1, #'s'
+    cmp r0, r1
+    jeq processLogicDown
+
+    jmp processLogicEnd
+
+; ====================================================================
+; ESQUERDA ('a'): lê cada linha da esquerda para a direita (0 -> 3)
+; ====================================================================
+processLogicLeft:
+    loadn r0, #boardTable   ; começa em boardTable[0]
+    loadn r1, #VetorLinha
+    loadn r3, #4            ; offset para próxima linha
+    loadn r4, #0            ; contador de linhas
+    loadn r5, #4            ; total de linhas
+
+LeftLoop:
+    cmp r4, r5
+    jeq processLogicMoved
+
+    ; vetor recebe linha (índices 0, 1, 2, 3)
+    loadi r2, r0
+    storei r1, r2
+    inc r0
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+    inc r0
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+    inc r0
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+
+    call MergeLinha
+
+    ; devolve para a linha (índices 3, 2, 1, 0)
+    loadi r2, r1
+    storei r0, r2
+    dec r0
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+    dec r0
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+    dec r0
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+
+    add r0, r0, r3          ; avança para o início da próxima linha (4, 8, 12)
+    inc r4
+    jmp LeftLoop
+
+; ====================================================================
+; DIREITA ('d'): lê cada linha da direita para a esquerda (3 -> 0)
+; ====================================================================
+processLogicRight:
+    loadn r0, #boardTable
+    loadn r2, #3
+    add r0, r0, r2          ; começa em boardTable[3]
+    loadn r1, #VetorLinha
+    loadn r3, #4            ; offset para próxima linha
+    loadn r4, #0            ; contador de linhas
+    loadn r5, #4            ; total de linhas
+
+RightLoop:
+    cmp r4, r5
+    jeq processLogicMoved
+
+    ; vetor recebe linha invertida (índices 3, 2, 1, 0)
+    loadi r2, r0
+    storei r1, r2
+    dec r0
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+    dec r0
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+    dec r0
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+
+    call MergeLinha
+
+    ; devolve para a linha (índices 0, 1, 2, 3)
+    loadi r2, r1
+    storei r0, r2
+    inc r0
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+    inc r0
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+    inc r0
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+
+    add r0, r0, r3          ; avança para o fim da próxima linha (7, 11, 15)
+    inc r4
+    jmp RightLoop
+
+; ====================================================================
+; CIMA ('w'): lê cada coluna de cima para baixo (0 -> 4 -> 8 -> 12)
+; ====================================================================
+processLogicUp:
+    loadn r0, #boardTable   ; começa em boardTable[0]
+    loadn r1, #VetorLinha
+    loadn r3, #4            ; passo vertical (+4)
+    loadn r4, #0            ; contador de colunas
+    loadn r5, #4            ; total de colunas
+
+UpLoop:
+    cmp r4, r5
+    jeq processLogicMoved
+
+    ; vetor recebe coluna (topo -> base)
+    loadi r2, r0
+    storei r1, r2
+    add r0, r0, r3
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+    add r0, r0, r3
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+    add r0, r0, r3
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+
+    call MergeLinha
+
+    ; devolve para a coluna (base -> topo)
+    loadi r2, r1
+    storei r0, r2
+    sub r0, r0, r3
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+    sub r0, r0, r3
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+    sub r0, r0, r3
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+
+    inc r0                  ; avança para o topo da próxima coluna (1, 2, 3)
+    inc r4
+    jmp UpLoop
+
+; ====================================================================
+; BAIXO ('s'): lê cada coluna de baixo para cima (12 -> 8 -> 4 -> 0)
+; ====================================================================
+processLogicDown:
+    loadn r0, #boardTable
+    loadn r2, #12
+    add r0, r0, r2          ; começa em boardTable[12]
+    loadn r1, #VetorLinha
+    loadn r3, #4            ; passo vertical (-4)
+    loadn r4, #0            ; contador de colunas
+    loadn r5, #4            ; total de colunas
+
+DownLoop:
+    cmp r4, r5
+    jeq processLogicMoved
+
+    ; vetor recebe coluna invertida (base -> topo)
+    loadi r2, r0
+    storei r1, r2
+    sub r0, r0, r3
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+    sub r0, r0, r3
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+    sub r0, r0, r3
+    inc r1
+    loadi r2, r0
+    storei r1, r2
+
+    call MergeLinha
+
+    ; devolve para a coluna (topo -> base)
+    loadi r2, r1
+    storei r0, r2
+    add r0, r0, r3
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+    add r0, r0, r3
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+    add r0, r0, r3
+    dec r1
+    loadi r2, r1
+    storei r0, r2
+
+    inc r0                  ; avança para a base da próxima coluna (13, 14, 15)
+    inc r4
+    jmp DownLoop
+
+; ====================================================================
+; Fim da processLogic: restaura registradores e retorna
+; ====================================================================
 
 
-
-    setAnimationLeft:
-        
-        ;linha 1:
-        loadn r7, #boardTable ;; vet
-        inc r7
-        inc r7
-        inc r7
-        loadi r6, r7
-        push r6
-        dec r7
-        loadi r6, r7
-        push r6
-        dec r7
-        loadi r6, r7
-        push r6
-        dec r7
-        loadi r6, r7
-        push r6
-    
-        ; coloca os valores na pilha na ordem invertida 
-        loadn r6, #0; indice para colocar
-        loadn r0, #5; elementos popados
-
-        pop_left_zero_loop_1:
-            dec r0
-            jz setAnimation_end
-            pop r5
-            jz pop_left_zero_loop_1
-        
-        storei r7, r5   
-
-        
-
-
-        ; 0 1 1 4
-        ; pilha: 0411
-        ; 1 0 0 1
-        ; 2 2 0 0 
-
-
-        setAnimation_end:
+processLogicEnd:
+    pop r0
+    pop r1
+    pop r2
+    pop r3
+    pop r4
+    pop r5
+    pop r6
+    pop r7
     rts
+; ====================================================================
+; clearTileValues: Apaga os números antigos (4 dígitos) das 16 casas
+; ====================================================================
+clearTileValues:
+    push r0
+    push r1
+    push r2
+    push r3
+    push r4
+    push r5
+    push r6
+    push r7
+
+    loadn r3, #252          ; pos inicial da linha 1 (igual ao drawTileValues)
+    loadn r4, #6            ; distância horizontal entre blocos
+    loadn r5, #216          ; 240 (pulo de linha) - 24 (4 * 6 avançados)
+    loadn r6, #' '          ; caractere espaço para apagar
+    loadn r7, #4            ; limite de 4 linhas / 4 colunas
+    loadn r0, #0            ; contador de linhas
+
+clearLoopLinhas:
+    cmp r0, r7
+    jeq clearFim
+
+    loadn r1, #0            ; contador de colunas
+
+clearLoopColunas:
+    cmp r1, r7
+    jeq clearProxLinha
+
+    ; apaga 4 caracteres a partir da posição r3 (cobre até 2048)
+    mov r2, r3
+    outchar r6, r2
+    dec r2
+    outchar r6, r2
+    dec r2
+    outchar r6, r2
+    dec r2
+    outchar r6, r2
+
+    add r3, r3, r4          ; próxima coluna na tela (+6)
+    inc r1
+    jmp clearLoopColunas
+
+clearProxLinha:
+    add r3, r3, r5          ; vai para o início da próxima linha (492, 732, 972)
+    inc r0
+    jmp clearLoopLinhas
+
+clearFim:
+    pop r7
+    pop r6
+    pop r5
+    pop r4
+    pop r3
+    pop r2
+    pop r1
+    pop r0
+    rts
+
 processInput:
     inchar r0
 
@@ -444,145 +665,57 @@ drawNumber:
     pop r0
 
     rts
-
 drawTileValues:
-    loadn r7, #3    
-    loadn r6, #boardTable ; vet[0]
-    loadn r5, #4 ; array offset
-    loadn r4, #6 ; block offset
-    loadn r3, #252 ; pos inicial
-    
+    push r0
+    push r1
+    push r2
+    push r3
+    push r4
+    push r5
+    push r6
+    push r7
+
+    loadn r6, #boardTable   ; ponteiro para boardTable[0]
+    loadn r3, #252          ; pos inicial da linha 1
+    loadn r4, #6            ; distancia horizontal entre blocos
+    loadn r5, #216          ; 240 (pulo de linha) - 24 (4 * 6 avancados na linha)
+    loadn r7, #4            ; limite de 4 linhas / 4 colunas
+    loadn r0, #0            ; contador de linhas
+
+drawLoopLinhas:
+    cmp r0, r7
+    jeq drawFim
+
+    loadn r1, #0            ; contador de colunas
+
+drawLoopColunas:
+    cmp r1, r7
+    jeq drawProxLinha
 
     loadi r2, r6
     store numVal, r2
     store numPos, r3
-    call drawNumber; pos 0
+    call drawNumber
 
-    add r3, r3, r4; changes to next pos
-    inc r6
+    add r3, r3, r4          ; proxima coluna na tela (+6)
+    inc r6                  ; proximo elemento de boardTable (+1)
+    inc r1
+    jmp drawLoopColunas
 
-    loadi r2, r6
-    store numVal, r2
-    store numPos, r3
-    call drawNumber; pos 1
+drawProxLinha:
+    add r3, r3, r5          ; vai para o inicio da proxima linha na tela (492, 732, 972)
+    inc r0
+    jmp drawLoopLinhas
 
-    add r3, r3, r4; changes to next pos
-    inc r6
-    
-    loadi r2, r6
-    store numVal, r2
-    store numPos, r3
-    call drawNumber; pos 2
-
-    add r3, r3, r4; changes to next pos
-    inc r6
-    
-    loadi r2, r6
-    store numVal, r2
-    store numPos, r3
-    call drawNumber; pos 3
-
-    ;; linha 2
-    ; loadn r3, #492
-; 
-    ; add r6, r6, r5; changes to next number
-    ; loadi r2, r6
-    ; store numVal, r2
-    ; store numPos, r3
-    ; call drawNumber; pos 0
-; 
-    ; add r3, r3, r4; changes to next pos
-    ; add r6, r6, r5; changes to next number
-; 
-    ; loadi r2, r6
-    ; store numVal, r2
-    ; store numPos, r3
-    ; call drawNumber; pos 1
-; 
-    ; add r3, r3, r4; changes to next pos
-    ; add r6, r6, r5; changes to next number
-; 
-    ; loadi r2, r6
-    ; store numVal, r2
-    ; store numPos, r3
-    ; call drawNumber; pos 2
-; 
-    ; add r3, r3, r4; changes to next pos
-    ; add r6, r6, r5; changes to next number
-; 
-    ; loadi r2, r6
-    ; store numVal, r2
-    ; store numPos, r3
-    ; call drawNumber; pos 3
-
-
-   ; ;; linha 3
-   ; loadn r3, #732
-   ; add r6, r6, r5; changes to next number
-;
-   ; loadi r2, r6
-   ; store numVal, r2
-   ; store numPos, r3
-   ; call drawNumber; pos 0
-;
-   ; add r3, r3, r4; changes to next pos
-   ; add r6, r6, r5; changes to next number
-;
-   ; loadi r2, r6
-   ; store numVal, r2
-   ; store numPos, r3
-   ; call drawNumber; pos 1
-;
-   ; add r3, r3, r4; changes to next pos
-   ; add r6, r6, r5; changes to next number
-;
-   ; loadi r2, r6
-   ; store numVal, r2
-   ; store numPos, r3
-   ; call drawNumber; pos 2
-;
-   ; add r3, r3, r4; changes to next pos
-   ; add r6, r6, r5; changes to next number
-;
-   ; loadi r2, r6
-   ; store numVal, r2
-   ; store numPos, r3
-   ; call drawNumber; pos 3
-;
-;
-   ; ;; linha 4
-   ; loadn r3, #972
-   ; add r6, r6, r5; changes to next number
-
-  ;  loadi r2, r6
-  ;  store numVal, r2
-  ;  store numPos, r3
-  ;  call drawNumber; pos 0
-;
-  ;  add r3, r3, r4; changes to next pos
-  ;  add r6, r6, r5; changes to next number
-;
-  ;  loadi r2, r6
-  ;  store numVal, r2
-  ;  store numPos, r3
-  ;  call drawNumber; pos 1
-;
-  ;  add r3, r3, r4; changes to next pos
-  ;  add r6, r6, r5; changes to next number
-;
-  ;  loadi r2, r6
-  ;  store numVal, r2
-  ;  store numPos, r3
-  ;  call drawNumber; pos 2
-;
-  ;  add r3, r3, r4; changes to next pos
-  ;  add r6, r6, r5; changes to next number
-;
-  ;  loadi r2, r6
-  ;  store numVal, r2
-  ;  store numPos, r3
-  ;  call drawNumber; pos 3
-
+drawFim:
+    pop r7
+    pop r6
+    pop r5
+    pop r4
+    pop r3
+    pop r2
+    pop r1
+    pop r0
     rts
 
 drawTilesBG:
